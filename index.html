@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guess the language</title>
-<meta name="claude:search" content="A two-player listening game: a cartoon host character speaks a short sentence in a foreign language and each of the two players types which language it was within a 60-second round timer and up to 3 tries; the opponent sees your wrong guesses live, with autocomplete and typo correction. Players share a room code so both hear the same clip each round; each player appears as an animated blob character that thinks, cheers or slumps as answers are revealed. Bright, rounded, modern party-game look, similar to language-guessing quiz games.">
+<meta name="claude:search" content="A two-player listening game: a cartoon host character speaks a short sentence in a foreign language and each of the two players types which language it was within a 60-second round timer and up to 3 tries; the opponent sees your wrong guesses live, with autocomplete and typo correction. Everyone who opens the page joins the same room, so both players hear the same clip each round; each player appears as an animated blob character that thinks, cheers or slumps as answers are revealed. Bright, rounded, modern party-game look, similar to language-guessing quiz games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -161,7 +161,11 @@ aside{display:grid;gap:18px}
 .card{background:var(--card);border-radius:28px;padding:20px}
 .card h2{font-size:20px;margin:0 0 6px;font-weight:600}
 .card p{margin:0 0 12px;color:var(--muted);font-size:15px}
-.code{font:700 34px Fredoka,sans-serif;letter-spacing:.12em;background:var(--soft);border-radius:18px;padding:6px 16px;flex:1;text-align:center}
+.steps{margin:4px 0 14px;padding:0;list-style:none;counter-reset:st;display:grid;gap:10px}
+.steps li{counter-increment:st;display:flex;gap:12px;align-items:center;font-weight:700}
+.steps li::before{content:counter(st);flex:none;width:32px;height:32px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font:700 16px Fredoka,sans-serif}
+claude-share{display:inline-flex;--claude-height:46px;--claude-radius:999px}
+.card p.fine{font-size:13px;margin:14px 0 0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .row input{flex:1 1 120px}
 .final{text-align:center;padding:6px 0}
@@ -213,12 +217,13 @@ aside{display:grid;gap:18px}
   <aside>
     <div class="card">
       <h2>Invite your opponent</h2>
-      <p>Share this page's link (Share › Copy link keeps the room code), or give them the code to type in.</p>
-      <div class="row"><span class="code" id="code">······</span><button class="ghost" id="copy">Copy</button></div>
-      <form class="row" id="joinf" style="margin-top:12px">
-        <input id="joincode" placeholder="Friend's code" maxlength="8" autocomplete="off" aria-label="Friend's room code">
-        <button type="submit" class="ghost">Join</button>
-      </form>
+      <ol class="steps">
+        <li>Press <b>Share</b> and add your friend.</li>
+        <li>Send them the link.</li>
+        <li>When they open it, press <b>Start match</b>.</li>
+      </ol>
+      <claude-share></claude-share>
+      <p class="fine">No codes: everyone who opens this page lands in the same room. Your friend needs a Claude account and must be added in Share; an "anyone with the link" share can't connect.</p>
     </div>
     <div class="card">
       <h2>You</h2>
@@ -350,7 +355,7 @@ const me = {
 };
 let myGame = {s: newSeed(), r: 1, on: false, x: false};   // on: match running, x: round timed out
 let lastGame = null;
-let room = null, lobby = null, tts = null, code = null;
+let room = null, lobby = null, tts = null;
 const seen = {};      // "seed:round" -> local time this round was first seen
 let aloneSince = 0, timeUpDrawn = "";
 
@@ -508,9 +513,9 @@ function render(){
   if (!on){
     $("say").textContent = duel.length<2 ? "Waiting for an opponent…" : "Both players are here. Ready?";
     setHTML($("guessbox"), ""); setHTML($("opp"), "");
-    setHTML($("reveal"), duel.length<2 ? `<div class="reveal"><p class="orig">Send your friend this page's link or the room code.</p><p class="tr">The match starts once 2 players are in the room: ${ROUNDS} rounds, 60 seconds and ${TRIES} guesses each. A right answer scores 3 points on the first try, 2 on the second, 1 on the third.</p></div>` : "");
+    setHTML($("reveal"), duel.length<2 ? `<div class="reveal"><p class="orig">Invite a friend with the Share button, then send them the link.</p><p class="tr">The match starts once 2 players are in the room: ${ROUNDS} rounds, 60 seconds and ${TRIES} guesses each. A right answer scores 3 points on the first try, 2 on the second, 1 on the third.</p></div>` : "");
     setHTML($("actions"), duel.length===2 && iPlay ? `<button class="play" id="startb">${!s.amHost && me.nx===G.s+":start" ? "Waiting for opponent…" : "Start match"}</button>` : "");
-    status(!iPlay ? "This room already has 2 players. You're watching." : "");
+    status(roomFailed ? "Can't connect to the room here. Open the game from its Claude link to play together." : !iPlay ? "This room already has 2 players. You're watching." : "");
     return;
   }
 
@@ -601,44 +606,20 @@ $("actions").addEventListener("click", e=>{
   if (e.target.id==="startb"){ if (s.amHost) startMatch(); else ask("start"); }
 });
 $("name").addEventListener("input", e=>{ me.name = e.target.value.trim().slice(0,20) || "Player"; store.set("lg-name", me.name); publish(); render(); });
-$("copy").addEventListener("click", async ()=>{
-  if (!code) return;
-  try { await navigator.clipboard.writeText(code.toUpperCase()); $("copy").textContent = "Copied!"; } catch { $("copy").textContent = "Copy failed"; }
-  setTimeout(()=>$("copy").textContent="Copy", 1500);
-});
-$("joinf").addEventListener("submit", e=>{
-  e.preventDefault();
-  const c = $("joincode").value.trim().toLowerCase().replace(/[^a-z0-9]/g,"");
-  if (c.length >= 4) { location.hash = c; $("joincode").value = ""; }
-});
-addEventListener("hashchange", ()=>enterRoom());
 
-// ---------- rooms
-function newCode(){ const a="abcdefghjkmnpqrstuvwxyz23456789"; let s=""; for(let i=0;i<6;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
-function hashCode(){ const h = location.hash.slice(1).toLowerCase(); return /^[a-z0-9]{4,8}$/.test(h) ? h : null; }
-let joining = 0;
-async function enterRoom(){
-  const c = hashCode() || newCode();
-  if (!hashCode()) { try { history.replaceState(null, "", "#"+c); } catch { location.hash = c; } }
-  if (c === code && room) return;
-  code = c; $("code").textContent = c.toUpperCase();
-  if (!lobby) return;
-  const my = ++joining;
-  if (room) { try { await room.leave(); } catch {} room = null; }
-  me.g = null; me.nx = null; me.j = Date.now(); lastGame = null;
-  conn("Connecting…", false);
-  try {
-    const r = await lobby.join("lg-" + c);
-    if (my !== joining) return r.leave();
-    room = r;
-    room.onPeers(()=>{ const s = state(); hostTick(s); render(); updateConn(); }, ()=>{ room = null; updateConn(); render(); });
-    room.onConnection(updateConn);
-    publish(); render(); updateConn();
-  } catch { conn("Solo · couldn't join room", false); }
+// ---------- room: everyone on this page shares one room
+let roomFailed = false;
+function useRoom(r){
+  lobby = r;
+  if (!r) { roomFailed = true; updateConn(); render(); return; }
+  room = r;
+  room.onPeers(()=>{ const s = state(); hostTick(s); render(); updateConn(); }, ()=>{ room = null; roomFailed = true; updateConn(); render(); });
+  room.onConnection(updateConn);
+  publish(); render(); updateConn();
 }
 function conn(t, live){ $("conn").lastElementChild.textContent = t; $("conn").classList.toggle("live", live); }
 function updateConn(){
-  if (!room) return conn(lobby ? "Solo" : "Solo · multiplayer unavailable here", false);
+  if (!room) return conn(roomFailed ? "Offline · can't reach the room" : "Connecting…", false);
   const n = players().length;
   if (!room.connected()) return conn("Reconnecting…", false);
   conn(n>1 ? `${n} players in room` : "Waiting for a friend", true);
@@ -650,9 +631,10 @@ function start(d){
   if (d && d.sc) me.sc = d.sc;
   if (d && d.game && Number.isFinite(d.game.s)) myGame = d.game;
   saveHot();
-  enterRoom(); render();
+  render(); updateConn();
   setInterval(tick, 250);
-  window.claude?.use?.("room").then(r=>{ lobby = r; if (r) { code = null; enterRoom(); } updateConn(); }).catch(()=>updateConn());
+  if (!window.claude?.use) { roomFailed = true; updateConn(); render(); }
+  window.claude?.use?.("room").then(useRoom).catch(()=>useRoom(null));
   window.claude?.use?.("tts").then(t=>{ tts = t; tts?.onState?.(({state})=>setSpeaking(state==="speaking")); }).catch(()=>{});
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
