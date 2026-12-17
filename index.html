@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guess the language</title>
-<meta name="claude:search" content="A two-player listening game: a cartoon host character speaks a short sentence in a foreign language and each of the two players types which language it was within a 60-second round timer and up to 3 tries; the opponent sees your wrong guesses live, with autocomplete and typo correction. Everyone who opens the page joins the same room, so both players hear the same clip each round; each player appears as an animated blob character that thinks, cheers or slumps as answers are revealed. Bright, rounded, modern party-game look, similar to language-guessing quiz games.">
+<meta name="description" content="A two-player listening game: hear a sentence in a foreign language and race your friend to name it. 60 seconds and 3 guesses per round.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
@@ -26,9 +27,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 button:disabled{cursor:default}
 input{font:500 16px Nunito,sans-serif;min-height:46px;padding:8px 16px;border-radius:999px;border:2px solid var(--line);background:var(--soft)}
 
-claude-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1120px;margin:0 auto;padding:18px 16px 4px;--claude-color:var(--ink)}
-claude-header h1{font-size:clamp(28px,4.6vw,40px);line-height:1.05;margin:0;font-weight:700;flex:1 1 auto;display:flex;align-items:center;gap:10px}
-claude-header h1 svg{width:44px;height:44px;flex:none}
+header.hdr{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1120px;margin:0 auto;padding:18px 16px 4px}
+header.hdr h1{font-size:clamp(28px,4.6vw,40px);line-height:1.05;margin:0;font-weight:700;flex:1 1 auto;display:flex;align-items:center;gap:10px}
+header.hdr h1 svg{width:44px;height:44px;flex:none}
 .chip{background:var(--card);border-radius:999px;padding:7px 14px;font-size:14px;font-weight:700;display:inline-flex;gap:8px;align-items:center}
 .chip i{width:9px;height:9px;border-radius:50%;background:var(--muted)}
 .chip.live i{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 25%,transparent)}
@@ -164,7 +165,7 @@ aside{display:grid;gap:18px}
 .steps{margin:4px 0 14px;padding:0;list-style:none;counter-reset:st;display:grid;gap:10px}
 .steps li{counter-increment:st;display:flex;gap:12px;align-items:center;font-weight:700}
 .steps li::before{content:counter(st);flex:none;width:32px;height:32px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font:700 16px Fredoka,sans-serif}
-claude-share{display:inline-flex;--claude-height:46px;--claude-radius:999px}
+.link{flex:1 1 200px;font-size:14px;font-weight:700;color:var(--muted)}
 .card p.fine{font-size:13px;margin:14px 0 0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .row input{flex:1 1 120px}
@@ -173,10 +174,10 @@ claude-share{display:inline-flex;--claude-height:46px;--claude-radius:999px}
 </style>
 </head>
 <body>
-<claude-header>
+<header class="hdr">
   <h1><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 10C78 10 92 32 92 58C92 82 74 94 50 94C26 94 8 82 8 58C8 32 22 10 50 10Z" fill="#ff6b4a"/><ellipse cx="38" cy="52" rx="6" ry="8" fill="#1a1530"/><ellipse cx="62" cy="52" rx="6" ry="8" fill="#1a1530"/><path d="M40 68Q50 78 60 68" stroke="#1a1530" stroke-width="5" fill="none" stroke-linecap="round"/></svg>Guess the language</h1>
   <span class="chip" id="conn"><i></i><span>Solo</span></span>
-</claude-header>
+</header>
 
 <main>
   <section class="stage" aria-label="Game">
@@ -216,14 +217,10 @@ claude-share{display:inline-flex;--claude-height:46px;--claude-radius:999px}
 
   <aside>
     <div class="card">
-      <h2>Invite your opponent</h2>
-      <ol class="steps">
-        <li>Press <b>Share</b> and add your friend.</li>
-        <li>Send them the link.</li>
-        <li>When they open it, press <b>Start match</b>.</li>
-      </ol>
-      <claude-share></claude-share>
-      <p class="fine">No codes: everyone who opens this page lands in the same room. Your friend needs a Claude account and must be added in Share; an "anyone with the link" share can't connect.</p>
+      <h2 id="invitehead">Invite your opponent</h2>
+      <p id="invitetext">Send this link to your friend. The match can start as soon as they open it.</p>
+      <div class="row"><input class="link" id="link" readonly aria-label="Invite link"><button class="play" id="copy">Copy link</button><button class="ghost" id="share" hidden>Share…</button></div>
+      <p class="fine">Works in any modern browser, no account needed. Keep this tab open while you play: the room lives in the host's browser.</p>
     </div>
     <div class="card">
       <h2>You</h2>
@@ -355,7 +352,6 @@ const me = {
 };
 let myGame = {s: newSeed(), r: 1, on: false, x: false};   // on: match running, x: round timed out
 let lastGame = null;
-let room = null, lobby = null, tts = null;
 const seen = {};      // "seed:round" -> local time this round was first seen
 let aloneSince = 0, timeUpDrawn = "";
 
@@ -407,12 +403,12 @@ function hostTick(s){
   const asked = k => s.duel.some(p=>!p.me && p.nx===myGame.s+":"+k);
   if (!s.on && s.duel.length===2 && asked("start")) return startMatch();
   if (s.over && s.duel.length===2 && asked("again")) return startMatch();
-  if (s.on && !s.over && !s.revealed && s.left<=0){ myGame = {...myGame, x:true}; saveHot(); publish(); return render(); }
+  if (s.on && !s.over && !s.revealed && s.left<=0){ myGame = {...myGame, x:true}; publish(); return render(); }
   if (s.revealed && asked(myGame.r)) return nextRound();
 }
-function startMatch(){ myGame = {s: newSeed(), r: 1, on: true, x: false}; me.nx = null; saveHot(); publish(); render(); }
-function nextRound(){ myGame = {s: myGame.s, r: myGame.r+1, on: true, x: false}; me.nx = null; saveHot(); publish(); render(); }
-function toLobby(){ myGame = {s: myGame.s, r: 1, on: false, x: false}; me.nx = null; saveHot(); publish(); render(); }
+function startMatch(){ myGame = {s: newSeed(), r: 1, on: true, x: false}; me.nx = null; publish(); render(); }
+function nextRound(){ myGame = {s: myGame.s, r: myGame.r+1, on: true, x: false}; me.nx = null; publish(); render(); }
+function toLobby(){ myGame = {s: myGame.s, r: 1, on: false, x: false}; me.nx = null; publish(); render(); }
 
 // ---------- actions
 function guess(c){
@@ -424,34 +420,26 @@ function guess(c){
   if (me.sc.s !== s.G.s) me.sc = {s: s.G.s, pts: 0};
   if (c === LANGS[rd.li][0]) { me.sc = {s: s.G.s, pts: me.sc.pts + (TRIES - g.w.length)}; me.g = {s: s.G.s, r: s.G.r, w: g.w, ok: true}; }
   else me.g = {s: s.G.s, r: s.G.r, w: [...g.w, c], ok: false};
-  saveHot(); publish(); render();
+  publish(); render();
   $("gin")?.focus();
 }
-async function speak(){
+function speak(){
   const s = state(); if (!s.on || s.over) return;
   const rd = roundData(s.G.s, s.G.r);
   const L = LANGS[rd.li], text = L[4][rd.si];
-  setSpeaking(true);
-  try {
-    if (tts) await tts.speak(text, {language: L[0], voice: rd.voice});
-    else await browserSpeak(text, L[0]);
-  } catch(e) {
-    if (tts && e && e.code !== "viewer_stopped") { try { await browserSpeak(text, L[0]); } catch { status("Couldn't play audio on this device."); } }
-  }
-  setSpeaking(false);
-}
-function browserSpeak(text, lang){
-  return new Promise((res, rej)=>{
-    const ss = window.speechSynthesis; if (!ss) return rej(new Error("no speech"));
-    ss.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang;
-    const base = lang.split("-")[0], vs = ss.getVoices();
-    const v = vs.find(v=>v.lang.replace("_","-").toLowerCase()===lang.toLowerCase()) || vs.find(v=>v.lang.toLowerCase().startsWith(base));
-    if (v) u.voice = v;
-    u.onend = res; u.onerror = rej;
-    ss.speak(u);
-  });
+  const ss = window.speechSynthesis;
+  if (!ss) return status("This browser can't read text aloud. Try Chrome, Edge or Safari.");
+  ss.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = L[0];
+  const base = L[0].split("-")[0].toLowerCase();
+  const vs = ss.getVoices().filter(v => v.lang.replace("_","-").toLowerCase().split("-")[0] === base);
+  const exact = vs.filter(v => v.lang.replace("_","-").toLowerCase() === L[0].toLowerCase());
+  const pool = exact.length ? exact : vs;
+  if (pool.length) u.voice = pool[(s.G.s + s.G.r) % pool.length];
+  u.onstart = () => setSpeaking(true);
+  u.onend = u.onerror = () => setSpeaking(false);
+  ss.speak(u);
 }
 function setSpeaking(on){ $("hostchar").classList.toggle("talking", on); }
 function status(t){ $("status").textContent = t; }
@@ -513,9 +501,9 @@ function render(){
   if (!on){
     $("say").textContent = duel.length<2 ? "Waiting for an opponent…" : "Both players are here. Ready?";
     setHTML($("guessbox"), ""); setHTML($("opp"), "");
-    setHTML($("reveal"), duel.length<2 ? `<div class="reveal"><p class="orig">Invite a friend with the Share button, then send them the link.</p><p class="tr">The match starts once 2 players are in the room: ${ROUNDS} rounds, 60 seconds and ${TRIES} guesses each. A right answer scores 3 points on the first try, 2 on the second, 1 on the third.</p></div>` : "");
+    setHTML($("reveal"), duel.length<2 ? `<div class="reveal"><p class="orig">Send your friend the invite link.</p><p class="tr">The match starts once 2 players are in the room: ${ROUNDS} rounds, 60 seconds and ${TRIES} guesses each. A right answer scores 3 points on the first try, 2 on the second, 1 on the third.</p></div>` : "");
     setHTML($("actions"), duel.length===2 && iPlay ? `<button class="play" id="startb">${!s.amHost && me.nx===G.s+":start" ? "Waiting for opponent…" : "Start match"}</button>` : "");
-    status(roomFailed ? "Can't connect to the room here. Open the game from its Claude link to play together." : !iPlay ? "This room already has 2 players. You're watching." : "");
+    status(roomFailed ? "Couldn't load the connection library. Check your internet and reload." : !netUp && !isHostPeer ? netNote : !iPlay ? "This room already has 2 players. You're watching." : "");
     return;
   }
 
@@ -607,37 +595,131 @@ $("actions").addEventListener("click", e=>{
 });
 $("name").addEventListener("input", e=>{ me.name = e.target.value.trim().slice(0,20) || "Player"; store.set("lg-name", me.name); publish(); render(); });
 
-// ---------- room: everyone on this page shares one room
-let roomFailed = false;
-function useRoom(r){
-  lobby = r;
-  if (!r) { roomFailed = true; updateConn(); render(); return; }
-  room = r;
-  room.onPeers(()=>{ const s = state(); hostTick(s); render(); updateConn(); }, ()=>{ room = null; roomFailed = true; updateConn(); render(); });
-  room.onConnection(updateConn);
-  publish(); render(); updateConn();
+// ---------- networking: direct browser-to-browser with PeerJS (WebRTC).
+// The page without ?room= hosts; its peer id is PREFIX+code. Guests connect to it,
+// and the host relays everyone's state to everyone.
+const PREFIX = "lgguess-";
+const params = new URLSearchParams(location.search);
+const joinCode = (params.get("room") || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+const isHostPeer = !joinCode;
+if (isHostPeer) me.j = 1;            // the room's creator always runs the game
+let peer = null, myId = null, code = joinCode || null;
+let netUp = false, netNote = "Connecting…";
+let roomFailed = false, idRetries = 0;
+let myPresence = {};
+const guests = new Map();            // host: peer id -> {conn, p}
+let hostConn = null, lastAll = [];   // guest: connection to host, last list from host
+
+function changed(){ const s = state(); hostTick(s); render(); updateConn(); }
+const room = {
+  connected: () => netUp,
+  peers(){
+    const mine = {peer: myId || "me", sameTab: true, kind: "viewer", presence: myPresence};
+    if (isHostPeer) return [mine, ...[...guests].filter(([,g])=>g.p).map(([id,g])=>({peer:id, sameTab:false, kind:"viewer", presence:g.p}))];
+    return [mine, ...lastAll.filter(x=>x && x.peer!==myId && x.p && typeof x.p==="object").map(x=>({peer:String(x.peer), sameTab:false, kind:"viewer", presence:x.p}))];
+  },
+  presence(patch){
+    for (const k in patch) { if (patch[k] === null) delete myPresence[k]; else myPresence[k] = patch[k]; }
+    myPresence = {...myPresence};
+    if (isHostPeer) broadcast();
+    else if (hostConn && hostConn.open) hostConn.send({t:"p", p: myPresence});
+    return Promise.resolve();
+  }
+};
+function broadcast(){
+  const list = [{peer: myId, p: myPresence}, ...[...guests].filter(([,g])=>g.p).map(([id,g])=>({peer:id, p:g.p}))];
+  for (const [,g] of guests) if (g.conn.open) g.conn.send({t:"all", list});
 }
-function conn(t, live){ $("conn").lastElementChild.textContent = t; $("conn").classList.toggle("live", live); }
-function updateConn(){
-  if (!room) return conn(roomFailed ? "Offline · can't reach the room" : "Connecting…", false);
-  const n = players().length;
-  if (!room.connected()) return conn("Reconnecting…", false);
-  conn(n>1 ? `${n} players in room` : "Waiting for a friend", true);
+const newRoomCode = () => { const a="abcdefghjkmnpqrstuvwxyz23456789"; let s=""; for (let i=0;i<6;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; };
+const peerOpts = {debug: 0, config: {iceServers: [{urls: "stun:stun.l.google.com:19302"}, {urls: "stun:global.stun.twilio.com:3478"}]}};
+
+function hostRoom(){
+  code = (()=>{ try { return sessionStorage.getItem("lg-room"); } catch { return null; } })() || newRoomCode();
+  try { sessionStorage.setItem("lg-room", code); } catch {}
+  showInvite();
+  peer = new Peer(PREFIX + code, peerOpts);
+  peer.on("open", id => { myId = id; netUp = true; netNote = ""; publish(); changed(); });
+  peer.on("connection", c => {
+    c.on("open", () => { guests.set(c.peer, {conn: c, p: null}); broadcast(); });
+    c.on("data", d => {
+      if (!d || d.t !== "p" || !d.p || typeof d.p !== "object") return;
+      const g = guests.get(c.peer); if (!g) return;
+      g.p = d.p; broadcast(); changed();
+    });
+    const gone = () => { if (guests.delete(c.peer)) { broadcast(); changed(); } };
+    c.on("close", gone); c.on("error", gone);
+  });
+  peer.on("disconnected", () => { if (!peer.destroyed) setTimeout(()=>peer.reconnect(), 1500); });
+  peer.on("error", e => {
+    if (e.type === "unavailable-id") {          // code still held (e.g. right after a reload): retry, then pick a new one
+      peer.destroy();
+      if (++idRetries > 4) { idRetries = 0; try { sessionStorage.removeItem("lg-room"); } catch {} }
+      netNote = "Opening room…"; updateConn();
+      setTimeout(hostRoom, 2500); return;
+    }
+    if (["network","server-error","socket-error","socket-closed"].includes(e.type)) { netUp = false; netNote = "Reconnecting…"; changed(); }
+  });
 }
 
-// ---------- reload survival: keep score and current game
-function saveHot(){ window.claude?.hot?.snapshot?.(()=>({sc: me.sc, game: myGame})); }
-function start(d){
-  if (d && d.sc) me.sc = d.sc;
-  if (d && d.game && Number.isFinite(d.game.s)) myGame = d.game;
-  saveHot();
+function joinRoom(){
+  showInvite();
+  peer = new Peer(peerOpts);
+  const connect = () => {
+    if (peer.destroyed) return;
+    netNote = "Joining room…"; updateConn();
+    const c = peer.connect(PREFIX + joinCode, {reliable: true, serialization: "json"});
+    hostConn = c;
+    c.on("open", () => { netUp = true; netNote = ""; publish(); c.send({t:"p", p: myPresence}); changed(); });
+    c.on("data", d => { if (d && d.t === "all" && Array.isArray(d.list)) { lastAll = d.list.slice(0, 20); changed(); } });
+    const lost = () => {
+      if (hostConn !== c) return;
+      hostConn = null; netUp = false; lastAll = []; netNote = "Lost the host. Reconnecting…"; changed();
+      setTimeout(connect, 2500);
+    };
+    c.on("close", lost); c.on("error", lost);
+  };
+  peer.on("open", id => { myId = id; connect(); });
+  peer.on("disconnected", () => { if (!peer.destroyed) setTimeout(()=>peer.reconnect(), 1500); });
+  peer.on("error", e => {
+    if (e.type === "peer-unavailable") { hostConn = null; netNote = "Room not found. Is the host's page still open?"; changed(); setTimeout(connect, 3000); }
+    else if (["network","server-error","socket-error","socket-closed"].includes(e.type)) { netUp = false; netNote = "Reconnecting…"; changed(); }
+  });
+}
+
+function inviteLink(){ return location.origin + location.pathname + "?room=" + code; }
+function showInvite(){
+  $("link").value = code ? inviteLink() : "";
+  $("invitehead").textContent = isHostPeer ? "Invite your opponent" : "You joined a room";
+  $("invitetext").textContent = isHostPeer ? "Send this link to your friend. The match can start as soon as they open it." : "Send this link to anyone else who wants to watch.";
+  $("share").hidden = !navigator.share;
+}
+$("copy").addEventListener("click", async () => {
+  const b = $("copy");
+  try { await navigator.clipboard.writeText($("link").value); b.textContent = "Copied!"; }
+  catch { $("link").select(); b.textContent = "Press Ctrl+C"; }
+  setTimeout(() => b.textContent = "Copy link", 1600);
+});
+$("share").addEventListener("click", () => { navigator.share?.({title: "Guess the language", text: "Play Guess the language with me!", url: $("link").value}).catch(()=>{}); });
+$("link").addEventListener("focus", e => e.target.select());
+
+function conn(t, live){ $("conn").lastElementChild.textContent = t; $("conn").classList.toggle("live", live); }
+function updateConn(){
+  if (roomFailed) return conn("Offline", false);
+  if (!netUp) return conn(netNote || "Connecting…", false);
+  const n = players().length;
+  conn(n>1 ? `${n} in room` : "Waiting for a friend", true);
+}
+
+// ---------- start
+function start(){
   render(); updateConn();
   setInterval(tick, 250);
-  if (!window.claude?.use) { roomFailed = true; updateConn(); render(); }
-  window.claude?.use?.("room").then(useRoom).catch(()=>useRoom(null));
-  window.claude?.use?.("tts").then(t=>{ tts = t; tts?.onState?.(({state})=>setSpeaking(state==="speaking")); }).catch(()=>{});
+  try { window.speechSynthesis?.getVoices(); } catch {}
+  if (typeof Peer !== "function") { roomFailed = true; render(); updateConn(); return; }
+  if (isHostPeer) hostRoom(); else joinRoom();
+  addEventListener("pagehide", () => { try { peer?.destroy(); } catch {} });
 }
-window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+start();
 }
 </script>
 </body>
