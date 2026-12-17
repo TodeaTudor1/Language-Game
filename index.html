@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guess the language</title>
+<meta name="claude:search" content="A two-player listening game: a cartoon host character speaks a short sentence in a foreign language and each of the two players types which language it was within a 60-second round timer and up to 3 tries; the opponent sees your wrong guesses live, with autocomplete and typo correction. Players share a room code so both hear the same clip each round; each player appears as an animated blob character that thinks, cheers or slumps as answers are revealed. Bright, rounded, modern party-game look, similar to language-guessing quiz games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e9e4ff,#15122a);
+--card:light-dark(#ffffff,#221e3d);
+--soft:light-dark(#f5f2ff,#2b2650);
+--ink:light-dark(#1a1530,#f4f1ff);
+--muted:light-dark(#6b6488,#aaa3cc);
+--line:light-dark(#e2dcf7,#3a3463);
+--acc:#ff6b4a;--accd:#d94a2b;--sun:#ffc93c;--ok:#1fb27f;--bad:#e8445a;--face:#1a1530}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,.fd,button{font-family:Fredoka,Nunito,system-ui,sans-serif}
+button,input{font-size:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:999px;min-height:44px;padding:10px 18px;font-weight:600;transition:transform .12s,box-shadow .12s,background .2s}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+button:disabled{cursor:default}
+input{font:500 16px Nunito,sans-serif;min-height:46px;padding:8px 16px;border-radius:999px;border:2px solid var(--line);background:var(--soft)}
+
+claude-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1120px;margin:0 auto;padding:18px 16px 4px;--claude-color:var(--ink)}
+claude-header h1{font-size:clamp(28px,4.6vw,40px);line-height:1.05;margin:0;font-weight:700;flex:1 1 auto;display:flex;align-items:center;gap:10px}
+claude-header h1 svg{width:44px;height:44px;flex:none}
+.chip{background:var(--card);border-radius:999px;padding:7px 14px;font-size:14px;font-weight:700;display:inline-flex;gap:8px;align-items:center}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.chip.live i{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 25%,transparent)}
+
+main{max-width:1120px;margin:0 auto;padding:12px 16px 32px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+@media(max-width:880px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--card);border-radius:32px;padding:clamp(16px,3vw,28px);box-shadow:0 20px 50px -20px rgba(40,20,120,.35);overflow:hidden}
+
+.prog{display:flex;align-items:center;gap:10px;font-weight:800;color:var(--muted);font-size:14px}
+.dots{display:flex;gap:6px;flex:1}
+.dots b{flex:1;height:8px;border-radius:99px;background:var(--line);transition:background .3s}
+.dots b.done{background:var(--acc)}.dots b.now{background:var(--sun)}
+.timer{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:99px;padding:4px 14px 4px 4px;font:700 18px Fredoka,sans-serif;color:var(--ink);--p:1;--tc:var(--acc)}
+.timer[hidden]{display:none}
+.timer i{width:30px;height:30px;border-radius:50%;background:radial-gradient(var(--soft) 52%,transparent 54%),conic-gradient(var(--tc) calc(var(--p)*360deg),var(--line) 0)}
+.timer.low{--tc:var(--bad);color:var(--bad);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.06)}}
+
+.host{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;margin:18px 0 6px}
+@media(max-width:520px){.host{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}}
+.hostchar{position:relative;width:170px;height:170px}
+.hostchar svg{width:100%;height:100%;overflow:visible}
+.rings{position:absolute;inset:0;pointer-events:none}
+.rings span{position:absolute;inset:10%;border-radius:50%;border:3px solid var(--acc);opacity:0}
+.talking .rings span{animation:ring 1.4s ease-out infinite}
+.talking .rings span:nth-child(2){animation-delay:.45s}.talking .rings span:nth-child(3){animation-delay:.9s}
+@keyframes ring{0%{transform:scale(.85);opacity:.6}100%{transform:scale(1.5);opacity:0}}
+.bubble{background:var(--soft);border-radius:24px;padding:16px 20px;position:relative;font-size:17px}
+.bubble::before{content:"";position:absolute;left:-10px;top:30px;border:10px solid transparent;border-right-color:var(--soft);border-left:0}
+@media(max-width:520px){.bubble::before{display:none}}
+.bubble .fd{font-size:clamp(22px,3.4vw,28px);font-weight:600;line-height:1.15;display:block;margin-bottom:10px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:520px){.btns{justify-content:center}}
+.play{background:var(--acc);color:#fff;font-size:18px;min-height:54px;padding:12px 26px;box-shadow:0 5px 0 var(--accd)}
+.play:hover:not(:disabled){transform:translateY(-1px)}
+.play:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 var(--accd)}
+.play:disabled{opacity:.5}
+.ghost{background:var(--card);border:2px solid var(--line);font-weight:600}
+.ghost:hover:not(:disabled){border-color:var(--ink)}
+
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+@media(max-width:460px){.opts{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;align-items:center;gap:14px;text-align:left;background:var(--soft);border:2px solid transparent;border-radius:22px;padding:10px 14px 10px 10px;min-height:72px;position:relative;font-weight:600;font-size:18px}
+.opt .g{width:52px;height:52px;flex:none;border-radius:16px;background:var(--card);display:grid;place-items:center;font-size:24px;font-weight:700;color:var(--acc)}
+.opt small{display:block;font:500 14px Nunito,sans-serif;color:var(--muted)}
+.opt:hover:not(:disabled){border-color:var(--acc);transform:translateY(-2px)}
+.opt.mine{border-color:var(--sun);background:color-mix(in srgb,var(--sun) 22%,var(--soft))}
+.opt.right{background:var(--ok);color:#fff;animation:pop .45s}.opt.right small{color:#dcfff0}.opt.right .g{color:var(--ok)}
+.opt.wrong{background:var(--bad);color:#fff}.opt.wrong small{color:#ffe1e6}.opt.wrong .g{color:var(--bad)}
+.opt:disabled:not(.right):not(.wrong):not(.mine){opacity:.6}
+.opt .who{position:absolute;right:10px;top:-10px;display:flex;gap:4px}
+.opt .who span{background:var(--ink);color:var(--card);font:700 12px Nunito,sans-serif;padding:2px 9px;border-radius:99px}
+@keyframes pop{40%{transform:scale(1.05)}}
+.guess{margin-top:20px;position:relative}
+.guess form{display:flex;gap:10px;flex-wrap:wrap}
+.guess input{flex:1 1 220px;min-height:60px;font:600 20px Fredoka,Nunito,sans-serif;padding:10px 22px;border-radius:20px;background:var(--soft);border:2px solid var(--line)}
+.guess input:focus{border-color:var(--acc)}
+.guess .play{min-height:60px;border-radius:20px}
+.sugg{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:5;list-style:none;margin:0;padding:6px;background:var(--card);border-radius:20px;box-shadow:0 18px 40px -12px rgba(30,10,80,.4);border:2px solid var(--line);max-width:560px}
+.sugg:empty{display:none}
+.gwrap{position:relative}
+.tries{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 4px 10px;font-weight:800;font-size:14px;color:var(--muted)}
+.pips{display:inline-flex;gap:5px;margin-right:4px}
+.pips i{width:14px;height:14px;border-radius:50%;background:var(--sun);box-shadow:inset 0 -2px 0 rgba(0,0,0,.15)}
+.pips i.x{background:var(--line);position:relative}
+.pips i.x::after{content:"✗";position:absolute;inset:0;display:grid;place-items:center;font-size:10px;color:var(--bad);font-weight:900;line-height:1}
+.pips i.ok{background:var(--ok)}
+.chip{display:inline-block;background:color-mix(in srgb,var(--bad) 14%,var(--card));color:var(--bad);border-radius:99px;padding:2px 10px;font:700 13px Nunito,sans-serif;animation:pop .3s}
+.locked .chip{background:rgba(255,255,255,.2);color:#fff;margin-left:auto}
+.locked .chip+.chip{margin-left:0}
+.okchip{background:var(--ok);color:#fff;border-radius:99px;padding:2px 10px;font:700 13px Nunito,sans-serif}
+#opp:empty{display:none}
+.opprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border:2px dashed var(--line);border-radius:18px;font-size:14px}
+.opprow b{font:600 16px Fredoka,sans-serif;margin-right:4px}
+.opprow .none{color:var(--muted);font-weight:700}
+.sugg li{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:14px;cursor:pointer;min-height:48px;font-weight:700}
+.sugg li[aria-selected=true]{background:var(--soft)}
+.sugg li small{margin-left:auto;color:var(--muted);font-weight:600;font-size:13px}
+.sugg li .fix{color:var(--acc)}
+.gl{width:38px;height:38px;flex:none;border-radius:12px;background:var(--soft);display:grid;place-items:center;font:700 18px Fredoka,sans-serif;color:var(--acc)}
+.sugg li[aria-selected=true] .gl{background:var(--card)}
+.locked{margin-top:20px;display:flex;align-items:center;gap:14px;background:var(--soft);border-radius:22px;padding:12px 16px;font:600 20px Fredoka,Nunito,sans-serif;animation:pop .35s}
+.locked .gl{width:52px;height:52px;font-size:24px;background:var(--card)}
+.locked small{display:block;font:600 14px Nunito,sans-serif;opacity:.75}
+.locked.right{background:var(--ok);color:#fff}.locked.right .gl{color:var(--ok)}
+.locked.wrong{background:var(--bad);color:#fff}.locked.wrong .gl{color:var(--bad)}
+.ans{display:flex;align-items:center;gap:14px}.ans .gl{width:52px;height:52px;font-size:24px;background:var(--card)}
+
+.reveal{margin-top:16px;border-radius:22px;padding:14px 18px;background:var(--soft);animation:up .35s}
+.reveal p{margin:2px 0}.reveal .orig{font-size:20px;font-weight:700}
+.reveal .tr{color:var(--muted)}
+@keyframes up{from{opacity:0;transform:translateY(8px)}}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;min-height:54px}
+.status{color:var(--muted);font-weight:700;margin:0}
+
+.crowd{margin:22px calc(-1*clamp(16px,3vw,28px)) calc(-1*clamp(16px,3vw,28px));padding:18px 16px 0;background:var(--soft);display:flex;justify-content:center;gap:clamp(10px,3vw,28px);flex-wrap:wrap;border-top:2px dashed var(--line)}
+.pl{width:96px;text-align:center;position:relative;padding-bottom:10px}
+.pl svg{width:84px;height:84px;overflow:visible;display:block;margin:0 auto}
+.pl .nm{font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs{align-self:center;font:700 22px Fredoka,sans-serif;color:var(--acc);padding-bottom:30px}
+.watch{align-self:center;font-weight:800;color:var(--muted);font-size:14px;padding-bottom:30px}
+.seat svg{opacity:.55}
+.pl .sc{font:700 13px Nunito,sans-serif;color:var(--muted)}
+.pl .tag{position:absolute;top:-8px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:1;background:var(--card);border-radius:14px;padding:2px 8px;font-weight:800;font-size:13px;box-shadow:0 3px 10px rgba(30,10,80,.15)}
+
+/* characters */
+.bod{transform-box:fill-box;transform-origin:50% 100%;animation:bob 2.4s ease-in-out infinite}
+.eyes{transform-box:fill-box;transform-origin:center;animation:blink 4.2s infinite}
+.pl:nth-child(2) .bod{animation-delay:-.8s}.pl:nth-child(3) .bod{animation-delay:-1.5s}
+.pl:nth-child(2) .eyes{animation-delay:-2.1s}.pl:nth-child(3) .eyes{animation-delay:-1s}
+@keyframes bob{50%{transform:translateY(-3px) scale(1.02,.98)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.m-think .bod{animation:sway 1.6s ease-in-out infinite}
+@keyframes sway{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+.m-happy .bod{animation:jump .7s ease-in-out infinite}
+@keyframes jump{0%,100%{transform:translateY(0) scale(1)}15%{transform:translateY(0) scale(1.08,.9)}45%{transform:translateY(-16px) scale(.95,1.06)}}
+.m-sad .bod{animation:droop 2.4s ease-in-out infinite}
+@keyframes droop{50%{transform:scale(1.05,.92)}}
+.mouth-talk{transform-box:fill-box;transform-origin:center;transform:scaleY(.25)}
+.talking .mouth-talk{animation:talk .22s ease-in-out infinite alternate}
+@keyframes talk{to{transform:scaleY(1)}}
+.talking .bod{animation:bob .5s ease-in-out infinite}
+.antenna{transform-box:fill-box;transform-origin:50% 100%;animation:wob 1.8s ease-in-out infinite}
+@keyframes wob{50%{transform:rotate(10deg)}}
+.dotsb circle{animation:dd 1.2s infinite}.dotsb circle:nth-child(2){animation-delay:.2s}.dotsb circle:nth-child(3){animation-delay:.4s}
+@keyframes dd{50%{opacity:.2}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+aside{display:grid;gap:18px}
+.card{background:var(--card);border-radius:28px;padding:20px}
+.card h2{font-size:20px;margin:0 0 6px;font-weight:600}
+.card p{margin:0 0 12px;color:var(--muted);font-size:15px}
+.code{font:700 34px Fredoka,sans-serif;letter-spacing:.12em;background:var(--soft);border-radius:18px;padding:6px 16px;flex:1;text-align:center}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row input{flex:1 1 120px}
+.final{text-align:center;padding:6px 0}
+.final .fd{font-size:clamp(40px,7vw,60px);font-weight:700;line-height:1}
+</style>
+</head>
+<body>
+<claude-header>
+  <h1><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 10C78 10 92 32 92 58C92 82 74 94 50 94C26 94 8 82 8 58C8 32 22 10 50 10Z" fill="#ff6b4a"/><ellipse cx="38" cy="52" rx="6" ry="8" fill="#1a1530"/><ellipse cx="62" cy="52" rx="6" ry="8" fill="#1a1530"/><path d="M40 68Q50 78 60 68" stroke="#1a1530" stroke-width="5" fill="none" stroke-linecap="round"/></svg>Guess the language</h1>
+  <span class="chip" id="conn"><i></i><span>Solo</span></span>
+</claude-header>
+
+<main>
+  <section class="stage" aria-label="Game">
+    <div class="prog"><span id="rnum">Lobby</span><div class="dots" id="dots"></div><span class="timer" id="timer" hidden><i></i><b id="tnum">1:00</b></span></div>
+
+    <div class="host">
+      <div class="hostchar" id="hostchar">
+        <div class="rings"><span></span><span></span><span></span></div>
+        <svg viewBox="0 0 100 110" aria-hidden="true">
+          <g class="bod">
+            <g class="antenna"><path d="M50 18V4" stroke="#1a1530" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="4" r="6" fill="#ffc93c"/></g>
+            <path d="M50 16C80 16 94 38 94 64C94 90 74 104 50 104C26 104 6 90 6 64C6 38 20 16 50 16Z" fill="#ff6b4a"/>
+            <ellipse cx="34" cy="34" rx="11" ry="6" fill="#fff" opacity=".35"/>
+            <path d="M6 58C6 40 24 26 50 26C76 26 94 40 94 58" stroke="#1a1530" stroke-width="6" fill="none"/>
+            <rect x="-2" y="50" width="16" height="26" rx="8" fill="#1a1530"/><rect x="86" y="50" width="16" height="26" rx="8" fill="#1a1530"/>
+            <g class="eyes"><ellipse cx="38" cy="58" rx="7" ry="9" fill="#1a1530"/><ellipse cx="62" cy="58" rx="7" ry="9" fill="#1a1530"/><circle cx="40" cy="55" r="2.5" fill="#fff"/><circle cx="64" cy="55" r="2.5" fill="#fff"/></g>
+            <ellipse cx="27" cy="72" rx="6" ry="3.5" fill="#ff9fb0"/><ellipse cx="73" cy="72" rx="6" ry="3.5" fill="#ff9fb0"/>
+            <ellipse class="mouth-talk" cx="50" cy="80" rx="9" ry="8" fill="#1a1530"/>
+          </g>
+        </svg>
+      </div>
+      <div class="bubble">
+        <span class="fd" id="say">Which language am I speaking?</span>
+        <div class="btns">
+          <button class="play" id="play">▶ Listen</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="guess" id="guessbox"></div>
+    <div id="opp"></div>
+    <div id="reveal"></div>
+    <div class="foot"><p class="status" id="status" aria-live="polite"></p><div id="actions"></div></div>
+
+    <div class="crowd" id="crowd" aria-label="Players"></div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Invite your opponent</h2>
+      <p>Share this page's link (Share › Copy link keeps the room code), or give them the code to type in.</p>
+      <div class="row"><span class="code" id="code">······</span><button class="ghost" id="copy">Copy</button></div>
+      <form class="row" id="joinf" style="margin-top:12px">
+        <input id="joincode" placeholder="Friend's code" maxlength="8" autocomplete="off" aria-label="Friend's room code">
+        <button type="submit" class="ghost">Join</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>You</h2>
+      <p>The name your opponent sees under your character.</p>
+      <div class="row"><input id="name" maxlength="20" autocomplete="off" aria-label="Your name"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+{
+const ROUNDS = 10;
+const MEANING = [
+  "Good morning, how are you today?",
+  "I'd like a coffee and a glass of water, please.",
+  "The train to the city leaves in ten minutes."
+];
+// [code, English name, native name, family, three sentences, signature letter]
+const LANGS = [
+  ["es","Spanish","Español","rom",["Buenos días, ¿cómo estás hoy?","Quisiera un café y un vaso de agua, por favor.","El tren a la ciudad sale en diez minutos."],"Ñ"],
+  ["fr","French","Français","rom",["Bonjour, comment vas-tu aujourd'hui ?","Je voudrais un café et un verre d'eau, s'il vous plaît.","Le train pour la ville part dans dix minutes."],"Ç"],
+  ["it","Italian","Italiano","rom",["Buongiorno, come stai oggi?","Vorrei un caffè e un bicchiere d'acqua, per favore.","Il treno per la città parte tra dieci minuti."],"È"],
+  ["pt-BR","Portuguese","Português","rom",["Bom dia, como você está hoje?","Eu queria um café e um copo de água, por favor.","O trem para a cidade sai em dez minutos."],"Ã"],
+  ["ro","Romanian","Română","rom",["Bună dimineața, ce mai faci astăzi?","Aș dori o cafea și un pahar cu apă, vă rog.","Trenul spre oraș pleacă în zece minute."],"Ș"],
+  ["ca","Catalan","Català","rom",["Bon dia, com estàs avui?","Voldria un cafè i un got d'aigua, si us plau.","El tren cap a la ciutat surt d'aquí a deu minuts."],"Ŀ"],
+  ["de","German","Deutsch","ger",["Guten Morgen, wie geht es dir heute?","Ich hätte gern einen Kaffee und ein Glas Wasser, bitte.","Der Zug in die Stadt fährt in zehn Minuten ab."],"ß"],
+  ["nl","Dutch","Nederlands","ger",["Goedemorgen, hoe gaat het vandaag met je?","Ik wil graag een koffie en een glas water, alstublieft.","De trein naar de stad vertrekt over tien minuten."],"IJ"],
+  ["sv","Swedish","Svenska","ger",["God morgon, hur mår du i dag?","Jag skulle vilja ha en kaffe och ett glas vatten, tack.","Tåget till staden går om tio minuter."],"Å"],
+  ["nb","Norwegian","Norsk","ger",["God morgen, hvordan har du det i dag?","Jeg vil gjerne ha en kaffe og et glass vann, takk.","Toget til byen går om ti minutter."],"Ø"],
+  ["da","Danish","Dansk","ger",["Godmorgen, hvordan har du det i dag?","Jeg vil gerne have en kaffe og et glas vand, tak.","Toget til byen kører om ti minutter."],"Æ"],
+  ["pl","Polish","Polski","sla",["Dzień dobry, jak się dzisiaj masz?","Poproszę kawę i szklankę wody.","Pociąg do miasta odjeżdża za dziesięć minut."],"Ł"],
+  ["cs","Czech","Čeština","sla",["Dobré ráno, jak se dnes máš?","Dal bych si kávu a sklenici vody, prosím.","Vlak do města odjíždí za deset minut."],"Ř"],
+  ["ru","Russian","Русский","sla",["Доброе утро, как у тебя дела сегодня?","Я бы хотел кофе и стакан воды, пожалуйста.","Поезд в город отправляется через десять минут."],"Ж"],
+  ["uk","Ukrainian","Українська","sla",["Доброго ранку, як справи сьогодні?","Я хотів би каву і склянку води, будь ласка.","Потяг до міста відправляється за десять хвилин."],"Ї"],
+  ["el","Greek","Ελληνικά","mix",["Καλημέρα, πώς είσαι σήμερα;","Θα ήθελα έναν καφέ και ένα ποτήρι νερό, παρακαλώ.","Το τρένο για την πόλη φεύγει σε δέκα λεπτά."],"Ω"],
+  ["hu","Hungarian","Magyar","ura",["Jó reggelt, hogy vagy ma?","Kérnék egy kávét és egy pohár vizet.","A vonat a városba tíz perc múlva indul."],"Ő"],
+  ["fi","Finnish","Suomi","ura",["Hyvää huomenta, mitä sinulle kuuluu tänään?","Haluaisin kahvin ja lasillisen vettä, kiitos.","Juna kaupunkiin lähtee kymmenen minuutin päästä."],"Ä"],
+  ["tr","Turkish","Türkçe","mix",["Günaydın, bugün nasılsın?","Bir kahve ve bir bardak su istiyorum, lütfen.","Şehre giden tren on dakika sonra kalkıyor."],"Ğ"],
+  ["ar","Arabic","العربية","sem",["صباح الخير، كيف حالك اليوم؟","أريد قهوة وكأس ماء من فضلك.","القطار إلى المدينة يغادر بعد عشر دقائق."],"ع"],
+  ["he","Hebrew","עברית","sem",["בוקר טוב, מה שלומך היום?","אני רוצה קפה וכוס מים, בבקשה.","הרכבת לעיר יוצאת בעוד עשר דקות."],"ש"],
+  ["hi","Hindi","हिन्दी","mix",["सुप्रभात, आज आप कैसे हैं?","मुझे एक कॉफ़ी और एक गिलास पानी चाहिए, कृपया।","शहर जाने वाली ट्रेन दस मिनट में निकलती है।"],"क"],
+  ["ja","Japanese","日本語","asia",["おはようございます、今日はお元気ですか？","コーヒーと水を一杯お願いします。","街へ行く電車は十分後に出発します。"],"あ"],
+  ["ko","Korean","한국어","asia",["좋은 아침이에요, 오늘 어떻게 지내세요?","커피 한 잔과 물 한 잔 주세요.","도시로 가는 기차는 십 분 후에 출발합니다."],"한"],
+  ["zh-CN","Mandarin","中文","asia",["早上好，你今天怎么样？","请给我一杯咖啡和一杯水。","去城里的火车十分钟后出发。"],"中"],
+  ["vi","Vietnamese","Tiếng Việt","sea",["Chào buổi sáng, hôm nay bạn khỏe không?","Cho tôi một ly cà phê và một ly nước, làm ơn.","Tàu đi vào thành phố sẽ khởi hành sau mười phút."],"Ơ"],
+  ["id","Indonesian","Bahasa Indonesia","sea",["Selamat pagi, apa kabar hari ini?","Saya mau satu kopi dan segelas air, tolong.","Kereta ke kota berangkat sepuluh menit lagi."],"Ng"]
+];
+// Languages that never play but can be typed, so the suggestions don't give the answer away
+const EXTRA = [["bg","Bulgarian","Български"],["sr","Serbian","Српски"],["hr","Croatian","Hrvatski"],["sk","Slovak","Slovenčina"],["sl","Slovenian","Slovenščina"],["lt","Lithuanian","Lietuvių"],["lv","Latvian","Latviešu"],["et","Estonian","Eesti"],["is","Icelandic","Íslenska"],["ga","Irish","Gaeilge"],["cy","Welsh","Cymraeg"],["fa","Persian","فارسی"],["ur","Urdu","اردو"],["bn","Bengali","বাংলা"],["ta","Tamil","தமிழ்"],["th","Thai","ไทย"],["ms","Malay","Bahasa Melayu"],["tl","Tagalog","Tagalog"],["sw","Swahili","Kiswahili"],["yue","Cantonese","粵語"],["af","Afrikaans","Afrikaans"],["sq","Albanian","Shqip"],["hy","Armenian","Հայերեն"],["ka","Georgian","ქართული"]];
+const ALIAS = {es:["castilian","castellano"],"pt-BR":["brazilian","brazilian portuguese"],"zh-CN":["chinese","putonghua"],nb:["bokmal"],nl:["flemish","holland"],fa:["farsi"],tl:["filipino"],el:["hellenic"],ja:["nihongo"],he:["ivrit"],id:["bahasa"],sr:["serbo-croatian"]};
+const norm = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const ALL = [...LANGS.map(L=>({code:L[0], name:L[1], native:L[2], gl:L[5]})), ...EXTRA.map(([code,name,native])=>({code, name, native, gl:name[0]}))]
+  .map(l=>({...l, keys:[l.name, l.native, ...(ALIAS[l.code]||[])].map(norm)}));
+const BY = Object.fromEntries(ALL.map(l=>[l.code,l]));
+function lev(a,b){const m=a.length,n=b.length;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+function score(q,l){
+  let best = Infinity;
+  for (const k of l.keys){
+    if (k===q) return 0;
+    if (k.startsWith(q)) best = Math.min(best, 1);
+    else if (k.split(" ").some(w=>w.startsWith(q))) best = Math.min(best, 2);
+    else {
+      const d = lev(q,k); if (d <= Math.max(1, Math.floor(k.length/3))) best = Math.min(best, 3+d);
+      if (q.length>=3){ const dp = lev(q, k.slice(0,q.length)); if (dp<=1) best = Math.min(best, 4+dp); }
+    }
+  }
+  return best;
+}
+function suggest(text){
+  const q = norm(text); if (!q) return [];
+  return ALL.map(l=>({l, s:score(q,l)})).filter(x=>x.s<Infinity).sort((a,b)=>a.s-b.s||a.l.name.localeCompare(b.l.name)).slice(0,6);
+}
+const VOICES = ["buttery","airy","glassy","rounded"];
+const COLORS = ["#4cc9f0","#ffc93c","#7ee081","#b28dff","#ff8fc7","#5be7c4"];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const setHTML = (el, html) => { if (el._h !== html) { el._h = html; el.innerHTML = html; } };
+
+// ---------- seeded randomness: every player derives the same round from (seed, round)
+function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
+function shuffle(arr,r){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function roundData(seed,round){
+  const order = shuffle(LANGS.map((_,i)=>i), rng(seed));
+  const li = order[(round-1)%order.length];
+  const r = rng(seed*31+round*7919);
+  const L = LANGS[li];
+  const si = Math.floor(r()*3);
+  const same = shuffle(LANGS.map((_,i)=>i).filter(i=>i!==li&&LANGS[i][3]===L[3]), r);
+  const other = shuffle(LANGS.map((_,i)=>i).filter(i=>i!==li&&LANGS[i][3]!==L[3]), r);
+  const nSame = Math.min(same.length, 1+Math.floor(r()*2));
+  const opts = shuffle([li, ...same.slice(0,nSame), ...other.slice(0,3-nSame)], r);
+  return {li, si, opts, voice: VOICES[Math.floor(r()*VOICES.length)]};
+}
+
+// ---------- characters
+const MOUTH = {
+  idle:  '<path d="M42 70Q50 77 58 70" stroke="#1a1530" stroke-width="4.5" fill="none" stroke-linecap="round"/>',
+  think: '<circle cx="54" cy="72" r="4" fill="#1a1530"/>',
+  done:  '<path d="M40 68Q50 80 60 68" stroke="#1a1530" stroke-width="4.5" fill="none" stroke-linecap="round"/>',
+  happy: '<path d="M37 66Q50 86 63 66Z" fill="#1a1530"/><path d="M44 74Q50 80 56 74" fill="#ff7a8a"/>',
+  sad:   '<path d="M42 76Q50 68 58 76" stroke="#1a1530" stroke-width="4.5" fill="none" stroke-linecap="round"/>'
+};
+function blob(color, mood){
+  const eyes = mood==="happy"
+    ? '<path d="M31 56Q37 49 43 56M57 56Q63 49 69 56" stroke="#1a1530" stroke-width="4.5" fill="none" stroke-linecap="round"/>'
+    : `<g class="eyes"><ellipse cx="38" cy="${mood==="think"?52:56}" rx="6" ry="8" fill="#1a1530"/><ellipse cx="62" cy="${mood==="think"?52:56}" rx="6" ry="8" fill="#1a1530"/><circle cx="40" cy="${mood==="think"?49:53}" r="2.2" fill="#fff"/><circle cx="64" cy="${mood==="think"?49:53}" r="2.2" fill="#fff"/></g>`;
+  const brows = mood==="sad" ? '<path d="M30 44L42 47M70 44L58 47" stroke="#1a1530" stroke-width="3.5" stroke-linecap="round"/>' : "";
+  const extra = mood==="think" ? '<g class="dotsb" fill="#1a1530" opacity=".55"><circle cx="78" cy="14" r="3.5"/><circle cx="88" cy="8" r="3.5"/><circle cx="98" cy="2" r="3.5"/></g>'
+    : mood==="happy" ? '<g fill="#ffc93c"><path d="M12 12l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M88 6l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g>' : "";
+  return `<svg viewBox="0 0 100 100" class="m-${mood}" aria-hidden="true"><ellipse cx="50" cy="97" rx="28" ry="4" fill="#1a1530" opacity=".12"/><g class="bod">
+    <ellipse cx="36" cy="93" rx="10" ry="5" fill="${color}" style="filter:brightness(.85)"/><ellipse cx="64" cy="93" rx="10" ry="5" fill="${color}" style="filter:brightness(.85)"/>
+    <path d="M50 16C76 16 90 36 90 60C90 82 72 94 50 94C28 94 10 82 10 60C10 36 24 16 50 16Z" fill="${color}"/>
+    <ellipse cx="35" cy="32" rx="10" ry="5.5" fill="#fff" opacity=".4"/>
+    ${eyes}${brows}<ellipse cx="27" cy="68" rx="5.5" ry="3.2" fill="#ff7a8a" opacity=".55"/><ellipse cx="73" cy="68" rx="5.5" ry="3.2" fill="#ff7a8a" opacity=".55"/>
+    ${MOUTH[mood]}</g>${extra}</svg>`;
+}
+
+// ---------- local state
+const ROUND_MS = 60000, ALONE_MS = 8000, TRIES = 3;
+const newSeed = () => Math.floor(Math.random()*2**31);
+const me = {
+  name: store.get("lg-name") || ("Player " + Math.floor(100+Math.random()*900)),
+  j: Date.now(),
+  g: null,       // {s:seed, r:round, w:[wrong codes], ok:guessed right}
+  sc: {s:0, pts:0},
+  nx: null       // request to host: "seed:round", "seed:again" or "seed:start"
+};
+let myGame = {s: newSeed(), r: 1, on: false, x: false};   // on: match running, x: round timed out
+let lastGame = null;
+let room = null, lobby = null, tts = null, code = null;
+const seen = {};      // "seed:round" -> local time this round was first seen
+let aloneSince = 0, timeUpDrawn = "";
+
+$("name").value = me.name;
+
+// ---------- who's who
+function players(){
+  const list = room ? room.peers().filter(p=>p.kind==="viewer" && (p.sameTab || p.presence?.name)) : [];
+  const out = list.map(p=>p.sameTab ? {peer:p.peer, me:true, ...me, game: amHostLocal(list) ? myGame : null} :
+    {peer:p.peer, me:false, name:String(p.presence.name||"Someone").slice(0,20), j:+p.presence.j||0, g:p.presence.g||null, sc:p.presence.sc||{}, nx:p.presence.nx||null, game:p.presence.game||null});
+  if (!out.some(p=>p.me)) out.push({peer:"me", me:true, ...me, game: myGame});
+  return out.sort((a,b)=>a.j-b.j || (a.peer<b.peer?-1:1));
+}
+function amHostLocal(list){
+  const c = list.map(p=>({peer:p.peer, j: p.sameTab ? me.j : (+p.presence?.j||0), ok: p.sameTab || p.presence?.name}))
+    .filter(p=>p.ok).sort((a,b)=>a.j-b.j || (a.peer<b.peer?-1:1));
+  return !c.length || list.find(p=>p.peer===c[0].peer)?.sameTab;
+}
+const sameGame = (a,b) => a.s===b.s && a.r===b.r && !!a.on===!!b.on && !!a.x===!!b.x;
+function state(){
+  const ps = players();
+  const host = ps[0];
+  const amHost = host.me;
+  let G = amHost ? myGame : (host.game && Number.isFinite(host.game.s) ? host.game : lastGame || myGame);
+  if (!amHost) lastGame = G;
+  else if (lastGame) { if (!sameGame(lastGame, myGame)) { myGame = {...lastGame}; G = myGame; } lastGame = null; publish(); }
+  const duel = ps.slice(0,2), watching = ps.slice(2);
+  const iPlay = duel.some(p=>p.me);
+  const on = !!G.on, over = on && G.r > ROUNDS;
+  const k = G.s+":"+G.r;
+  if (on && !over && !seen[k]) seen[k] = Date.now();
+  const left = on && !over ? Math.max(0, ROUND_MS - (Date.now()-seen[k])) : ROUND_MS;
+  const cur = p => p.g && p.g.s===G.s && p.g.r===G.r ? {w: Array.isArray(p.g.w) ? p.g.w.filter(c=>BY[c]).slice(0,TRIES) : [], ok: !!p.g.ok} : null;
+  const answered = p => { const g = cur(p); return !!(g && (g.ok || g.w.length>=TRIES)); };
+  const revealed = on && !over && (!!G.x || (duel.length===2 && duel.every(answered)));
+  return {ps, duel, watching, iPlay, host, amHost, G, on, over, revealed, left, answered, cur};
+}
+function publish(){
+  if (!room) return;
+  const s = state();
+  room.presence({name: me.name, j: me.j, g: me.g, sc: me.sc, nx: me.nx, game: s.amHost ? myGame : null}).catch(()=>{});
+}
+
+// ---------- host duties: start, time out, advance, fall back to lobby
+function hostTick(s){
+  if (!s.amHost) return;
+  if (s.on && s.duel.length<2){ if (!aloneSince) aloneSince = Date.now(); else if (Date.now()-aloneSince > ALONE_MS){ aloneSince = 0; return toLobby(); } }
+  else aloneSince = 0;
+  const asked = k => s.duel.some(p=>!p.me && p.nx===myGame.s+":"+k);
+  if (!s.on && s.duel.length===2 && asked("start")) return startMatch();
+  if (s.over && s.duel.length===2 && asked("again")) return startMatch();
+  if (s.on && !s.over && !s.revealed && s.left<=0){ myGame = {...myGame, x:true}; saveHot(); publish(); return render(); }
+  if (s.revealed && asked(myGame.r)) return nextRound();
+}
+function startMatch(){ myGame = {s: newSeed(), r: 1, on: true, x: false}; me.nx = null; saveHot(); publish(); render(); }
+function nextRound(){ myGame = {s: myGame.s, r: myGame.r+1, on: true, x: false}; me.nx = null; saveHot(); publish(); render(); }
+function toLobby(){ myGame = {s: myGame.s, r: 1, on: false, x: false}; me.nx = null; saveHot(); publish(); render(); }
+
+// ---------- actions
+function guess(c){
+  const s = state();
+  if (!BY[c] || !s.iPlay || !s.on || s.over || s.revealed || s.left<=0 || s.answered(me)) return;
+  const rd = roundData(s.G.s, s.G.r);
+  const g = s.cur(me) || {w:[], ok:false};
+  if (g.w.includes(c)) return status(`You already tried ${BY[c].name}.`);
+  if (me.sc.s !== s.G.s) me.sc = {s: s.G.s, pts: 0};
+  if (c === LANGS[rd.li][0]) { me.sc = {s: s.G.s, pts: me.sc.pts + (TRIES - g.w.length)}; me.g = {s: s.G.s, r: s.G.r, w: g.w, ok: true}; }
+  else me.g = {s: s.G.s, r: s.G.r, w: [...g.w, c], ok: false};
+  saveHot(); publish(); render();
+  $("gin")?.focus();
+}
+async function speak(){
+  const s = state(); if (!s.on || s.over) return;
+  const rd = roundData(s.G.s, s.G.r);
+  const L = LANGS[rd.li], text = L[4][rd.si];
+  setSpeaking(true);
+  try {
+    if (tts) await tts.speak(text, {language: L[0], voice: rd.voice});
+    else await browserSpeak(text, L[0]);
+  } catch(e) {
+    if (tts && e && e.code !== "viewer_stopped") { try { await browserSpeak(text, L[0]); } catch { status("Couldn't play audio on this device."); } }
+  }
+  setSpeaking(false);
+}
+function browserSpeak(text, lang){
+  return new Promise((res, rej)=>{
+    const ss = window.speechSynthesis; if (!ss) return rej(new Error("no speech"));
+    ss.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    const base = lang.split("-")[0], vs = ss.getVoices();
+    const v = vs.find(v=>v.lang.replace("_","-").toLowerCase()===lang.toLowerCase()) || vs.find(v=>v.lang.toLowerCase().startsWith(base));
+    if (v) u.voice = v;
+    u.onend = res; u.onerror = rej;
+    ss.speak(u);
+  });
+}
+function setSpeaking(on){ $("hostchar").classList.toggle("talking", on); }
+function status(t){ $("status").textContent = t; }
+
+// ---------- the 60-second clock
+function drawTimer(s){
+  const t = $("timer");
+  t.hidden = !s.on || s.over || s.revealed;
+  if (t.hidden) return;
+  const sec = Math.ceil(s.left/1000);
+  $("tnum").textContent = `0:${String(sec).padStart(2,"0")}`.replace("0:60","1:00");
+  t.style.setProperty("--p", (s.left/ROUND_MS).toFixed(3));
+  t.classList.toggle("low", sec<=10);
+}
+function tick(){
+  const s = state();
+  hostTick(s);
+  drawTimer(s);
+  const k = s.G.s+":"+s.G.r;
+  if (s.on && !s.revealed && s.left<=0 && timeUpDrawn!==k){ timeUpDrawn = k; render(); }
+}
+
+// ---------- render
+function render(){
+  const s = state();
+  const {G, duel, watching, iPlay, on, over, revealed, left, answered} = s;
+  $("rnum").textContent = !on ? "Lobby" : over ? "Match over" : `Round ${G.r} of ${ROUNDS}`;
+  setHTML($("dots"), Array.from({length:ROUNDS},(_,i)=>`<b class="${!on?"":i+1<G.r||over?"done":i+1===G.r?"now":""}"></b>`).join(""));
+  $("play").disabled = !on || over;
+  drawTimer(s);
+
+  const rd = on && !over ? roundData(G.s, G.r) : null;
+  const answer = rd && LANGS[rd.li][0];
+  const pts = p => p.sc && p.sc.s===G.s ? p.sc.pts|0 : 0;
+  const best = Math.max(...duel.map(pts));
+
+  // the two players, an empty seat while waiting, and spectators
+  const seats = duel.map((p,i)=>{
+    let mood = "idle", tag = "";
+    if (!on) mood = duel.length===2 ? "done" : "idle";
+    else if (over) mood = pts(p)===best ? "happy" : "sad";
+    else {
+      const g = s.cur(p);
+      if (revealed) {
+        if (g && g.ok) { mood = "happy"; tag = `+${TRIES - g.w.length}`; }
+        else { mood = "sad"; tag = g && g.w.length ? "✗ missed" : "⏱ no answer"; }
+      }
+      else if (g && g.ok) { mood = "done"; tag = "✓ got it"; }
+      else if (g && g.w.length>=TRIES) { mood = "sad"; tag = "out of chances"; }
+      else { mood = "think"; if (g && g.w.length) tag = "✗".repeat(g.w.length); }
+    }
+    return `<div class="pl">${tag?`<span class="tag">${tag}</span>`:""}${blob(COLORS[i], mood)}
+      <div class="nm">${esc(p.me?"You":p.name)}</div><div class="sc">${on ? `${pts(p)} pt${pts(p)===1?"":"s"}` : "ready"}</div></div>`;
+  });
+  if (duel.length<2) seats.push(`<div class="pl seat">${blob("#cfc8ea","think")}<div class="nm">Open seat</div><div class="sc">waiting…</div></div>`);
+  setHTML($("crowd"), seats.join(`<div class="vs">VS</div>`) + (watching.length ? `<div class="watch">+${watching.length} watching</div>` : ""));
+
+  // lobby
+  if (!on){
+    $("say").textContent = duel.length<2 ? "Waiting for an opponent…" : "Both players are here. Ready?";
+    setHTML($("guessbox"), ""); setHTML($("opp"), "");
+    setHTML($("reveal"), duel.length<2 ? `<div class="reveal"><p class="orig">Send your friend this page's link or the room code.</p><p class="tr">The match starts once 2 players are in the room: ${ROUNDS} rounds, 60 seconds and ${TRIES} guesses each. A right answer scores 3 points on the first try, 2 on the second, 1 on the third.</p></div>` : "");
+    setHTML($("actions"), duel.length===2 && iPlay ? `<button class="play" id="startb">${!s.amHost && me.nx===G.s+":start" ? "Waiting for opponent…" : "Start match"}</button>` : "");
+    status(!iPlay ? "This room already has 2 players. You're watching." : "");
+    return;
+  }
+
+  // final score
+  if (over){
+    const winners = duel.filter(p=>pts(p)===best);
+    $("say").textContent = winners.length>1 ? "It's a tie!" : (winners[0].me ? "You win the match!" : winners[0].name + " wins the match!");
+    setHTML($("guessbox"), ""); setHTML($("opp"), "");
+    setHTML($("reveal"), `<div class="reveal final"><div class="fd">${duel.map(pts).join(" – ")}</div><p class="tr">${duel.map(p=>esc(p.me?"You":p.name)).join(" vs ")}</p></div>`);
+    status("");
+    setHTML($("actions"), iPlay && duel.length===2 ? `<button class="play" id="again">${!s.amHost && me.nx===G.s+":again" ? "Waiting for opponent…" : "Rematch"}</button>` : "");
+    return;
+  }
+
+  // a round
+  const pips = g => `<span class="pips" aria-label="${TRIES - g.w.length} of ${TRIES} chances left">${Array.from({length:TRIES},(_,i)=>`<i class="${i<g.w.length?"x":g.ok&&i===g.w.length?"ok":""}"></i>`).join("")}</span>`;
+  const chips = g => g.w.map(c=>`<s class="chip">${esc(BY[c].name)}</s>`).join("");
+  const mg = s.cur(me) || {w:[], ok:false};
+  const finished = answered(me);
+  if (!iPlay) {
+    setHTML($("guessbox"), `<div class="locked"><span class="gl">👀</span><span><small>Spectating</small>You're watching this match</span></div>`);
+  } else if (!finished && !revealed && left > 0) {
+    setHTML($("guessbox"), `<div class="tries"><span class="lbl">Your chances</span>${pips(mg)}${chips(mg)}</div><div class="gwrap"><form id="gform" autocomplete="off"><input id="gin" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list" placeholder="${mg.w.length ? "Try again…" : "Type a language…"}" spellcheck="false" autocapitalize="off"><button class="play" type="submit">Guess</button></form><ul class="sugg" id="sugg" role="listbox"></ul></div>`);
+  } else if (mg.ok) {
+    setHTML($("guessbox"), `<div class="locked${revealed?" right":""}"><span class="gl">${esc(LANGS[rd.li][5])}</span><span><small>${revealed ? `You got it · +${TRIES - mg.w.length}` : "Got it! Waiting for the round to end"}</small>${esc(LANGS[rd.li][1])}</span>${chips(mg)}</div>`);
+  } else {
+    setHTML($("guessbox"), `<div class="locked wrong"><span class="gl">${mg.w.length ? "✗" : "⏱"}</span><span><small>${mg.w.length>=TRIES ? "Out of chances" : "Time's up"}</small>${mg.w.length ? "No luck this round" : "No answer"}</span>${chips(mg)}</div>`);
+  }
+
+  // what the other player(s) tried: wrong guesses are public, a right one only shows as "got it"
+  const others = duel.filter(p=>!p.me);
+  setHTML($("opp"), others.map(p=>{
+    const g = s.cur(p) || {w:[], ok:false};
+    const right = g.ok ? `<span class="okchip">${revealed ? "✓ " + esc(LANGS[rd.li][1]) : "✓ got it"}</span>` : "";
+    const none = !g.w.length && !g.ok ? `<span class="none">${revealed ? "no guesses" : "hasn't guessed yet"}</span>` : "";
+    return `<div class="opprow"><b>${esc(p.name)}</b>${pips(g)}${chips(g)}${right}${none}</div>`;
+  }).join(""));
+
+  if (revealed){
+    const L = LANGS[rd.li];
+    $("say").textContent = mg.ok ? `Yes! That was ${L[1]}.` : `It was ${L[1]}!`;
+    setHTML($("reveal"), `<div class="reveal"><div class="ans"><span class="gl">${esc(L[5])}</span><div><p class="orig" lang="${L[0]}">${esc(L[4][rd.si])}</p><p class="tr">${esc(L[1])} · “${esc(MEANING[rd.si])}”</p></div></div></div>`);
+    const label = G.r === ROUNDS ? "See results" : "Next round";
+    setHTML($("actions"), iPlay ? `<button class="play" id="next">${!s.amHost && me.nx===G.s+":"+G.r ? "Waiting for host…" : label+" →"}</button>` : "");
+    status(G.x && !duel.every(answered) ? "Time's up!" : "");
+  } else {
+    $("say").textContent = left<=0 ? "Time's up!" : mg.ok ? "Nice ear!" : finished ? "Out of chances…" : mg.w.length ? "Nope! Listen again…" : "Which language am I speaking?";
+    setHTML($("reveal"), ""); setHTML($("actions"), "");
+    if (iPlay && !finished && mg.w.length && left>0) { const n = TRIES - mg.w.length; status(`Not ${BY[mg.w[mg.w.length-1]].name}. ${n} chance${n===1?"":"s"} left.`); }
+    else { const waiting = duel.filter(p=>!answered(p)).map(p=>p.me?"you":p.name); status(finished && waiting.length ? `Waiting for ${waiting.join(", ")}…` : ""); }
+  }
+}
+
+// ---------- events
+$("play").addEventListener("click", ()=>speak());
+// typing a guess: suggestions with typo correction
+let sugg = [], sel = 0;
+function drawSugg(){
+  const ul = $("sugg"), inp = $("gin"); if (!ul || !inp) return;
+  const tried = new Set(state().cur(me)?.w || []);
+  sugg = suggest(inp.value).filter(x=>!tried.has(x.l.code)); sel = Math.min(sel, Math.max(0, sugg.length-1));
+  ul.innerHTML = sugg.map((x,i)=>`<li role="option" id="sg${i}" data-c="${esc(x.l.code)}" aria-selected="${i===sel}"><span class="gl">${esc(x.l.gl)}</span>${esc(x.l.name)}${x.s>=3?'<small class="fix">did you mean?</small>':`<small>${esc(x.l.native)}</small>`}</li>`).join("");
+  inp.setAttribute("aria-expanded", sugg.length ? "true" : "false");
+  if (sugg.length) inp.setAttribute("aria-activedescendant", "sg"+sel); else inp.removeAttribute("aria-activedescendant");
+}
+$("guessbox").addEventListener("input", e=>{ if (e.target.id==="gin") { sel = 0; status(""); drawSugg(); } });
+$("guessbox").addEventListener("keydown", e=>{
+  if (e.target.id!=="gin" || !sugg.length) return;
+  if (e.key==="ArrowDown"){ e.preventDefault(); sel = (sel+1)%sugg.length; drawSugg(); }
+  else if (e.key==="ArrowUp"){ e.preventDefault(); sel = (sel-1+sugg.length)%sugg.length; drawSugg(); }
+  else if (e.key==="Tab" && norm(e.target.value)!==norm(sugg[sel].l.name)){ e.preventDefault(); e.target.value = sugg[sel].l.name; drawSugg(); }
+  else if (e.key==="Escape"){ $("sugg").innerHTML = ""; sugg = []; }
+});
+$("guessbox").addEventListener("pointerdown", e=>{ const li = e.target.closest("li[data-c]"); if (li) { e.preventDefault(); guess(li.dataset.c); } });
+$("guessbox").addEventListener("submit", e=>{
+  e.preventDefault();
+  const v = $("gin").value; if (!v.trim()) return $("gin").focus();
+  const tried = new Set(state().cur(me)?.w || []);
+  const pick = sugg[sel] || suggest(v).find(x=>!tried.has(x.l.code)) || suggest(v)[0];
+  if (!pick) return status("Hmm, I don't know that one. Try another spelling.");
+  guess(pick.l.code);
+});
+$("actions").addEventListener("click", e=>{
+  const s = state();
+  const ask = k => { me.nx = s.G.s+":"+k; publish(); render(); };
+  if (e.target.id==="next"){ if (s.amHost) nextRound(); else ask(s.G.r); }
+  if (e.target.id==="again"){ if (s.amHost) startMatch(); else ask("again"); }
+  if (e.target.id==="startb"){ if (s.amHost) startMatch(); else ask("start"); }
+});
+$("name").addEventListener("input", e=>{ me.name = e.target.value.trim().slice(0,20) || "Player"; store.set("lg-name", me.name); publish(); render(); });
+$("copy").addEventListener("click", async ()=>{
+  if (!code) return;
+  try { await navigator.clipboard.writeText(code.toUpperCase()); $("copy").textContent = "Copied!"; } catch { $("copy").textContent = "Copy failed"; }
+  setTimeout(()=>$("copy").textContent="Copy", 1500);
+});
+$("joinf").addEventListener("submit", e=>{
+  e.preventDefault();
+  const c = $("joincode").value.trim().toLowerCase().replace(/[^a-z0-9]/g,"");
+  if (c.length >= 4) { location.hash = c; $("joincode").value = ""; }
+});
+addEventListener("hashchange", ()=>enterRoom());
+
+// ---------- rooms
+function newCode(){ const a="abcdefghjkmnpqrstuvwxyz23456789"; let s=""; for(let i=0;i<6;i++) s+=a[Math.floor(Math.random()*a.length)]; return s; }
+function hashCode(){ const h = location.hash.slice(1).toLowerCase(); return /^[a-z0-9]{4,8}$/.test(h) ? h : null; }
+let joining = 0;
+async function enterRoom(){
+  const c = hashCode() || newCode();
+  if (!hashCode()) { try { history.replaceState(null, "", "#"+c); } catch { location.hash = c; } }
+  if (c === code && room) return;
+  code = c; $("code").textContent = c.toUpperCase();
+  if (!lobby) return;
+  const my = ++joining;
+  if (room) { try { await room.leave(); } catch {} room = null; }
+  me.g = null; me.nx = null; me.j = Date.now(); lastGame = null;
+  conn("Connecting…", false);
+  try {
+    const r = await lobby.join("lg-" + c);
+    if (my !== joining) return r.leave();
+    room = r;
+    room.onPeers(()=>{ const s = state(); hostTick(s); render(); updateConn(); }, ()=>{ room = null; updateConn(); render(); });
+    room.onConnection(updateConn);
+    publish(); render(); updateConn();
+  } catch { conn("Solo · couldn't join room", false); }
+}
+function conn(t, live){ $("conn").lastElementChild.textContent = t; $("conn").classList.toggle("live", live); }
+function updateConn(){
+  if (!room) return conn(lobby ? "Solo" : "Solo · multiplayer unavailable here", false);
+  const n = players().length;
+  if (!room.connected()) return conn("Reconnecting…", false);
+  conn(n>1 ? `${n} players in room` : "Waiting for a friend", true);
+}
+
+// ---------- reload survival: keep score and current game
+function saveHot(){ window.claude?.hot?.snapshot?.(()=>({sc: me.sc, game: myGame})); }
+function start(d){
+  if (d && d.sc) me.sc = d.sc;
+  if (d && d.game && Number.isFinite(d.game.s)) myGame = d.game;
+  saveHot();
+  enterRoom(); render();
+  setInterval(tick, 250);
+  window.claude?.use?.("room").then(r=>{ lobby = r; if (r) { code = null; enterRoom(); } updateConn(); }).catch(()=>updateConn());
+  window.claude?.use?.("tts").then(t=>{ tts = t; tts?.onState?.(({state})=>setSpeaking(state==="speaking")); }).catch(()=>{});
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
